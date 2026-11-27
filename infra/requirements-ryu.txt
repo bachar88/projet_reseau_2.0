@@ -1,0 +1,20 @@
+# Environnement du controleur Ryu (Python 3.9 OBLIGATOIRE).
+# Verifie le 27/11/2026 : Ryu 4.34 + eventlet 0.30.2 fonctionnent sous Python 3.9 ;
+# sous Python >= 3.10, eventlet 0.30.2 plante a l'import
+# ("cannot set 'is_timeout' attribute of immutable type 'TimeoutError'")
+# et eventlet >= 0.31 casse Ryu (ALREADY_HANDLED supprime).
+ryu==4.34
+eventlet==0.30.2
+dnspython==1.16.0
+greenlet==3.2.5
+msgpack==1.1.2
+netaddr==1.3.0
+oslo-config==10.0.0
+oslo-i18n==6.6.0
+ovs==4.0.0
+packaging==26.3
+pbr==5.11.1
+routes==2.5.1
+six==1.17.0
+tinyrpc==1.1.7
+webob==1.8.11

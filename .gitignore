@@ -1,0 +1,7 @@
+.venv-ryu/
+__pycache__/
+*.pyc
+*.pcap
+*.pcapng
+results/*
+!results/.gitkeep

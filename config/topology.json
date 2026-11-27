@@ -1,0 +1,30 @@
+{
+  "_comment": "Source unique de la topologie (tableaux 1, 2 et 3 du rapport de conception). Lu par topo_common.py (Mininet) ET par le controleur Ryu.",
+  "controller": {"ip": "127.0.0.1", "port": 6653},
+  "subnet": "10.0.0.0/24",
+  "switches": [
+    {"name": "s1", "dpid": 1, "stp_priority": 4096},
+    {"name": "s2", "dpid": 2, "stp_priority": 8192},
+    {"name": "s3", "dpid": 3, "stp_priority": 12288},
+    {"name": "s4", "dpid": 4, "stp_priority": 32768}
+  ],
+  "hosts": [
+    {"name": "h1", "ip": "10.0.0.1", "prefix": 24, "mac": "00:00:00:00:00:01", "switch": "s1", "port": 1, "bw_mbps": 100, "delay_ms": 1},
+    {"name": "h2", "ip": "10.0.0.2", "prefix": 24, "mac": "00:00:00:00:00:02", "switch": "s1", "port": 2, "bw_mbps": 100, "delay_ms": 1},
+    {"name": "h3", "ip": "10.0.0.3", "prefix": 24, "mac": "00:00:00:00:00:03", "switch": "s4", "port": 1, "bw_mbps": 100, "delay_ms": 1},
+    {"name": "h4", "ip": "10.0.0.4", "prefix": 24, "mac": "00:00:00:00:00:04", "switch": "s4", "port": 2, "bw_mbps": 100, "delay_ms": 1}
+  ],
+  "core_links": [
+    {"a": "s1", "a_port": 3, "b": "s2", "b_port": 1, "bw_mbps": 10, "delay_ms": 5, "role": "coeur", "paths": ["A", "C"]},
+    {"a": "s2", "a_port": 2, "b": "s4", "b_port": 3, "bw_mbps": 10, "delay_ms": 5, "role": "coeur", "paths": ["A", "D"]},
+    {"a": "s1", "a_port": 4, "b": "s3", "b_port": 1, "bw_mbps": 5,  "delay_ms": 5, "role": "coeur", "paths": ["B", "D"]},
+    {"a": "s3", "a_port": 2, "b": "s4", "b_port": 4, "bw_mbps": 5,  "delay_ms": 5, "role": "coeur", "paths": ["B", "C"]},
+    {"a": "s2", "a_port": 3, "b": "s3", "b_port": 3, "bw_mbps": 10, "delay_ms": 5, "role": "transversal", "paths": ["C", "D"]}
+  ],
+  "named_paths": {
+    "A": ["s1", "s2", "s4"],
+    "B": ["s1", "s3", "s4"],
+    "C": ["s1", "s2", "s3", "s4"],
+    "D": ["s1", "s3", "s2", "s4"]
+  }
+}

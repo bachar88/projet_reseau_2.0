@@ -1,0 +1,14 @@
+date: 2026-11-27T20:13:49+01:00
+os: Ubuntu 24.04.5 LTS
+kernel: 6.18.44-fc-v880
+mininet: 2.3.0
+ovs: ovs-vsctl (Open vSwitch) 3.3.9
+iperf3: iperf 3.16 (cJSON 1.7.15)
+tcpdump: tcpdump version 4.99.4
+tshark: TShark (Wireshark) 4.2.2 (Git v4.2.2 packaged as 4.2.2-1.1build3).
+python-systeme: Python 3.13.18
+python-ryu: Python 3.9.25
+ryu: ryu-manager 4.34
+eventlet: 0.30.2
+module-noyau-openvswitch: non (utiliser --userspace)
+ryu-demarrage: OK

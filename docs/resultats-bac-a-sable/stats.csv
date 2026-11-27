@@ -1,0 +1,10 @@
+metrique;n;moyenne;ecart_type;min;max
+rtt_avg_ms_h1h3;1;0.759;0.000;0.759;0.759
+rtt_mdev_ms_h1h3;1;0.395;0.000;0.395;0.395
+ping_loss_pct_h1h3;1;0.000;0.000;0.000;0.000
+throughput_mbps_h1h3_seul;1;9.421;0.000;9.421;9.421
+throughput_mbps_parallele_h1h3;1;4.701;0.000;4.701;4.701
+throughput_mbps_parallele_h2h4;1;4.702;0.000;4.702;4.702
+throughput_mbps_agrege;1;9.403;0.000;9.403;9.403
+stp_interruption_s;1;28.969;0.000;28.969;28.969
+stp_pertes_paquets;1;1689.000;0.000;1689.000;1689.000

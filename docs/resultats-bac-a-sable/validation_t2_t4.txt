@@ -1,0 +1,21 @@
+[OK ] T3 liens de coeur decouverts 5/5
+[OK ] T3 aucun ecart avec topology.json []
+[OK ] T3 commutateurs connectes 4/4
+[OK ] T2 pingAll 0.0% de perte
+[OK ] T2 pas de tempete de diffusion 44 paquets sur les ports de coeur (< 2000)
+[OK ] T4 regles h1->h2 s1
+[OK ] T4 regles h1->h3 s1-s2-s4
+[OK ] T4 regles h1->h4 s1-s2-s4
+[OK ] T4 regles h2->h1 s1
+[OK ] T4 regles h2->h3 s1-s2-s4
+[OK ] T4 regles h2->h4 s1-s2-s4
+[OK ] T4 regles h3->h1 s4-s2-s1
+[OK ] T4 regles h3->h2 s4-s2-s1
+[OK ] T4 regles h3->h4 s4
+[OK ] T4 regles h4->h1 s4-s2-s1
+[OK ] T4 regles h4->h2 s4-s2-s1
+[OK ] T4 regles h4->h3 s4
+[OK ] T4 couples orientes couverts 12/12
+[OK ] T4 temps d'installation journalises 12/12 couples dans events.csv
+[OK ] T4 temps d'installation < 100 ms (ENF2) median 1.82 ms, max 2.66 ms
+RESULTAT T2-T4: REUSSI
