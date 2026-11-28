@@ -56,6 +56,10 @@ case "$cmd" in
             cleanup_mn; exit $(( r1 || r2 )) ;;
   t2t4)     cleanup_mn; start_ctrl || exit 1
             $PY tests/t2_t4_controller.py $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
+  t5)       cleanup_mn; start_ctrl || exit 1
+            $PY tests/t5_stats.py $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
+  failure)  cleanup_mn; start_ctrl || exit 1
+            $PY tests/failure_injection.py $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
   baseline) cleanup_mn; $PY measurements/baseline_stp.py $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
   stop)     stop_ctrl; cleanup_mn ;;
   *)        sed -n '2,13p' "$0"; exit 1 ;;

@@ -44,6 +44,8 @@ sudo ./run.sh classic          # réseau STP + CLI Mininet
 sudo ./run.sh sdn              # contrôleur + réseau SDN + CLI Mininet
 sudo ./run.sh t1               # test T1 sur les deux réseaux
 sudo ./run.sh t2t4             # tests T2, T3, T4
+sudo ./run.sh t5               # mesure d'utilisation SDN et T5
+sudo ./run.sh failure          # coupure/restauration d'un lien et reroutage
 sudo ./run.sh baseline         # mesures de référence STP (~35 min ; --quick : ~4 min)
 sudo ./run.sh stop             # arrêt + nettoyage
 ```
@@ -55,3 +57,9 @@ Sans module noyau `openvswitch` (WSL, conteneur) : `USERSPACE=1 sudo -E ./run.sh
 - Une branche par tâche, fusion dans `main` après passage des tests de la semaine.
 - Toute modification de topologie passe par `config/topology.json`, jamais en dur dans le code.
 - Si un paramètre de conception change, mettre à jour le rapport de conception dans la même PR.
+
+## Semaines 5–6
+
+`controller/stats_monitor.py` mesure les débits de ports et de flux. `controller/path_engine.py`
+choisit le chemin offrant la plus grande capacité résiduelle, puis le plus court. Les seuils,
+les tests et le comportement de reroutage sont décrits dans [docs/semaine-5-6.md](docs/semaine-5-6.md).

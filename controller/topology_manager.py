@@ -37,15 +37,20 @@ class TopologyManager:
 
         # Liens attendus : (dpid, port) -> (dpid_voisin, port_voisin, bw, delai)
         self.expected = {}
+        self.port_capacities = {}
         for l in topo['core_links']:
             a, b = self.name_to_dpid[l['a']], self.name_to_dpid[l['b']]
             self.expected[(a, l['a_port'])] = (b, l['b_port'], l['bw_mbps'], l['delay_ms'])
             self.expected[(b, l['b_port'])] = (a, l['a_port'], l['bw_mbps'], l['delay_ms'])
+            self.port_capacities[(a, l['a_port'])] = l['bw_mbps']
+            self.port_capacities[(b, l['b_port'])] = l['bw_mbps']
 
         # Ports d'acces (vers les hotes) : seuls ports ou l'ARP est diffuse
         self.access_ports = {}
         for h in topo['hosts']:
-            self.access_ports.setdefault(self.name_to_dpid[h['switch']], set()).add(h['port'])
+            dpid = self.name_to_dpid[h['switch']]
+            self.access_ports.setdefault(dpid, set()).add(h['port'])
+            self.port_capacities[(dpid, h['port'])] = h['bw_mbps']
 
         # Chemins nommes (A..D) en DPID, pour le cookie et les journaux
         self.named_paths = {name: [self.name_to_dpid[s] for s in seq]
@@ -64,13 +69,27 @@ class TopologyManager:
 
     def switch_leave(self, dpid):
         self.switches.discard(dpid)
-        for key, link in self.links.items():
-            if dpid in key:
-                link.state = DOWN
+        affected = {tuple(sorted(key)) for key in self.links if dpid in key}
+        changed = []
+        for a, b in affected:
+            pair_changed = any(
+                self.links[key].state != DOWN
+                for key in ((a, b), (b, a)) if key in self.links)
+            for key in ((a, b), (b, a)):
+                link = self.links.get(key)
+                if link and link.state != DOWN:
+                    link.state = DOWN
+                    self.metrics.log('link_down', dpid=key[0],
+                                     port=link.src_port,
+                                     detail=f'{self.name(key[0])}->{self.name(key[1])}')
+            if pair_changed:
+                changed.append((a, b))
         self.version += 1
         self.metrics.log('switch_leave', dpid=dpid)
+        return changed
 
     def link_add(self, src, src_port, dst, dst_port):
+        was_up = self._physical_link_up(src, dst)
         exp = self.expected.get((src, src_port))
         if exp is None or exp[:2] != (dst, dst_port):
             # Lien decouvert absent de topology.json ou mal cable (tableau 14)
@@ -92,16 +111,24 @@ class TopologyManager:
             self.metrics.log('link_up', dpid=src, port=src_port,
                              detail=f'{self.name(src)}->{self.name(dst)}')
         self.version += 1
+        return not was_up and self._physical_link_up(src, dst)
 
     def link_delete(self, src, src_port, dst, dst_port):
-        # Semaine 3 : on marque seulement le lien DOWN. La reaction (reroute)
-        # sera ajoutee par l'EventManager en semaine 6.
-        link = self.links.get((src, dst))
-        if link and link.state != DOWN:
-            link.state = DOWN
+        changed = False
+        for key in ((src, dst), (dst, src)):
+            link = self.links.get(key)
+            if link and link.state != DOWN:
+                link.state = DOWN
+                changed = True
+                self.metrics.log('link_down', dpid=key[0], port=link.src_port,
+                                 detail=f'{self.name(key[0])}->{self.name(key[1])}')
+        if changed:
             self.version += 1
-            self.metrics.log('link_down', dpid=src, port=src_port,
-                             detail=f'{self.name(src)}->{self.name(dst)}')
+        return changed
+
+    def _physical_link_up(self, src, dst):
+        link, back = self.links.get((src, dst)), self.links.get((dst, src))
+        return bool(link and back and link.state == UP and back.state == UP)
 
     # ------------------------------------------------------------ requetes
     def name(self, dpid):
@@ -113,7 +140,7 @@ class TopologyManager:
     def neighbors(self, dpid):
         """Voisins joignables par un lien UP : {dpid_voisin: port_de_sortie}."""
         return {dst: l.src_port for (src, dst), l in self.links.items()
-                if src == dpid and l.state == UP}
+                if src == dpid and l.state == UP and self._physical_link_up(src, dst)}
 
     def core_links_up(self):
         """Nombre de liens physiques UP dans les deux sens (test T3)."""

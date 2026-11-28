@@ -29,6 +29,9 @@ from metrics_logger import MetricsLogger
 from topology_manager import TopologyManager
 from host_tracker import HostTracker
 from flow_programmer import FlowProgrammer
+from stats_monitor import StatsMonitor
+from path_engine import PathEngine
+from event_manager import EventManager
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOPOLOGY = os.environ.get('SDN_TOPOLOGY', os.path.join(ROOT, 'config', 'topology.json'))
@@ -51,6 +54,12 @@ class SDNController(app_manager.RyuApp):
         self.flows = FlowProgrammer(self.datapaths, self.metrics, self.logger)
         self.installed = {}       # (src_ip, dst_ip) -> chemin (liste de dpid)
         self.in_progress = {}     # (ip_a, ip_b) trie -> hub.Event
+        self.stats = StatsMonitor(self.datapaths, self.topo, self.metrics)
+        self.paths = PathEngine(self.topo, self.stats, self.metrics)
+        self.events = EventManager(self.topo, self.hosts, self.flows, self.paths,
+                                   self.installed, self.metrics)
+        self.stats.event_manager = self.events
+        self.stats.start()
         self._state_file = os.path.join(RESULTS, 'topology_state.json')
         self._dumped_version = -1
         self.metrics.log('controller_start', detail=TOPOLOGY)
@@ -82,12 +91,20 @@ class SDNController(app_manager.RyuApp):
     def _barrier_reply(self, ev):
         self.flows.on_barrier_reply(ev.msg.xid)
 
+    @set_ev_cls(ofp_event.EventOFPPortStatsReply, MAIN_DISPATCHER)
+    def _port_stats_reply(self, ev):
+        self.stats.on_port_stats_reply(ev.msg)
+
+    @set_ev_cls(ofp_event.EventOFPFlowStatsReply, MAIN_DISPATCHER)
+    def _flow_stats_reply(self, ev):
+        self.stats.on_flow_stats_reply(ev.msg)
+
     @set_ev_cls(ofp_event.EventOFPErrorMsg, [CONFIG_DISPATCHER, MAIN_DISPATCHER])
     def _error(self, ev):
         m = ev.msg
-        # Semaine 6 : nouvelle tentative puis repli (tableau 14). Ici : journal.
+        self.flows.on_error(m.datapath.id, m.xid)
         self.metrics.log('of_error', dpid=m.datapath.id,
-                         detail=f'type={m.type} code={m.code}')
+                         detail=f'xid={m.xid} type={m.type} code={m.code}')
 
     @set_ev_cls(ofp_event.EventOFPPortStatus, MAIN_DISPATCHER)
     def _port_status(self, ev):
@@ -95,7 +112,7 @@ class SDNController(app_manager.RyuApp):
         ofp = m.datapath.ofproto
         down = bool(m.desc.state & ofp.OFPPS_LINK_DOWN)
         self.metrics.log('port_status', dpid=m.datapath.id, port=m.desc.port_no,
-                         detail='DOWN' if down else 'UP')
+                         detail=f'reason={m.reason} state={"DOWN" if down else "UP"}')
 
     # ================================================================ topologie
     @set_ev_cls(topo_event.EventSwitchEnter)
@@ -104,17 +121,20 @@ class SDNController(app_manager.RyuApp):
 
     @set_ev_cls(topo_event.EventSwitchLeave)
     def _sw_leave(self, ev):
-        self.topo.switch_leave(ev.switch.dp.id)
+        for src, dst in self.topo.switch_leave(ev.switch.dp.id):
+            self.events.on_link_down(src, dst)
 
     @set_ev_cls(topo_event.EventLinkAdd)
     def _link_add(self, ev):
         s, d = ev.link.src, ev.link.dst
-        self.topo.link_add(s.dpid, s.port_no, d.dpid, d.port_no)
+        if self.topo.link_add(s.dpid, s.port_no, d.dpid, d.port_no):
+            self.events.on_link_up(s.dpid, d.dpid)
 
     @set_ev_cls(topo_event.EventLinkDelete)
     def _link_delete(self, ev):
         s, d = ev.link.src, ev.link.dst
-        self.topo.link_delete(s.dpid, s.port_no, d.dpid, d.port_no)
+        if self.topo.link_delete(s.dpid, s.port_no, d.dpid, d.port_no):
+            self.events.on_link_down(s.dpid, d.dpid)
 
     def _state_loop(self):
         """Ecrit l'etat du graphe quand il change (lu par topo_sdn.py et T3)."""
@@ -220,18 +240,20 @@ class SDNController(app_manager.RyuApp):
 
     def _install_pair(self, ip_a, ip_b):
         ha, hb = self.hosts.get(ip_a), self.hosts.get(ip_b)
-        path = self.topo.shortest_path(ha.dpid, hb.dpid)
-        if path is None:
-            self.metrics.log('unreachable', src=ip_a, dst=ip_b)
-            return False
-        label = self.topo.path_name(path)
-        pid = self.topo.path_id(path)
         ok = True
-        for src, dst, p in ((ha, hb, path), (hb, ha, path[::-1])):
+        for src, dst in ((ha, hb), (hb, ha)):
+            p = self.paths.select(src.dpid, dst.dpid)
+            if p is None:
+                self.metrics.log('unreachable', src=src.ip, dst=dst.ip)
+                ok = False
+                continue
+            label = self.topo.path_name(p)
+            pid = self.topo.path_id(p)
             hops = self.topo.hops(p, src.port, dst.port)
             done, _ = self.flows.install_path(
                 src.ip, dst.ip, hops, self.hosts.pair_id(src.ip, dst.ip), pid, label)
             if done:
                 self.installed[(src.ip, dst.ip)] = p
+                self.paths.record_selection(src.dpid, dst.dpid, p)
             ok = ok and done
         return ok

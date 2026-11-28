@@ -26,6 +26,7 @@ APP_TAG = 0x5D
 TAG_MASK = 0xFF << 56
 PRIO_ARP, PRIO_PATH, PRIO_IPV6, PRIO_MISS = 100, 50, 5, 0
 BARRIER_TIMEOUT = 1.0     # s
+FLOW_RETRIES = 1
 
 
 def make_cookie(pair_id=0, path_id=0):
@@ -38,6 +39,7 @@ class FlowProgrammer:
         self.metrics = metrics
         self.logger = logger
         self._barriers = {}             # xid -> hub.Event
+        self._flow_errors = {}
 
     # ------------------------------------------------------------ bas niveau
     def _flow_mod(self, dp, priority, match, actions, cookie, command=None):
@@ -106,10 +108,27 @@ class FlowProgrammer:
             if dp is None:
                 ok = False
                 break
-            dp.send_msg(self._path_rule(dp, src_ip, dst_ip, out, cookie))
-            if not self.barrier(dp):
-                self.metrics.log('barrier_timeout', dpid=dpid, src=src_ip,
-                                 dst=dst_ip)
+            installed = False
+            rejected = False
+            for attempt in range(FLOW_RETRIES + 1):
+                flow_mod = self._path_rule(dp, src_ip, dst_ip, out, cookie)
+                dp.set_xid(flow_mod)
+                flow_key = (dp.id, flow_mod.xid)
+                self._flow_errors[flow_key] = False
+                dp.send_msg(flow_mod)
+                barrier_ok = self.barrier(dp)
+                flow_error = self._flow_errors.pop(flow_key, False)
+                rejected = rejected or flow_error
+                if barrier_ok and not flow_error:
+                    installed = True
+                    break
+                if attempt < FLOW_RETRIES:
+                    self.metrics.log('flow_retry', dpid=dpid, src=src_ip,
+                                     dst=dst_ip,
+                                     detail=f'attempt={attempt + 1}')
+            if not installed:
+                self.metrics.log('flow_rejected' if rejected else 'barrier_timeout',
+                                 dpid=dpid, src=src_ip, dst=dst_ip)
                 ok = False
                 break
         dur = (time.perf_counter() - t0) * 1000
@@ -118,6 +137,22 @@ class FlowProgrammer:
                          duration_ms=dur,
                          detail=f'switches={len(hops)} cookie=0x{cookie:016x}')
         return ok, dur
+
+    def on_error(self, dpid, xid):
+        key = (dpid, xid)
+        if key in self._flow_errors:
+            self._flow_errors[key] = True
+
+    def delete_path(self, pair_id, path_id):
+        for dp in list(self.datapaths.values()):
+            ofp, parser = dp.ofproto, dp.ofproto_parser
+            dp.send_msg(parser.OFPFlowMod(
+                datapath=dp, table_id=0, command=ofp.OFPFC_DELETE,
+                cookie=make_cookie(pair_id, path_id), cookie_mask=TAG_MASK | 0xFFFF,
+                out_port=ofp.OFPP_ANY, out_group=ofp.OFPG_ANY,
+                match=parser.OFPMatch()))
+        self.metrics.log('rules_deleted',
+                         detail=f'pair_id=0x{pair_id:02x} path_id={path_id}')
 
     def delete_pair(self, pair_id):
         """Efface les regles d'un couple oriente sur tous les commutateurs."""
