@@ -1,6 +1,10 @@
+import time
+
 from ryu.lib import hub
 
 LINK_UP_DELAY = 5.2
+ACTIVE_FLOW_MIN_MBPS = 0.5
+FLOW_STATS_MAX_AGE = 3.0
 
 
 class EventManager:
@@ -17,11 +21,44 @@ class EventManager:
         self.metrics.log('congestion' if congested else 'congestion_cleared',
                          dpid=dpid, port=port,
                          detail=f'utilization_pct={utilization * 100:.2f}')
+        if not congested:
+            return
+
+        candidates = []
         for (src, dst), path in list(self.installed.items()):
-            if any(path[i] == dpid and
-                   self.topology.links[(path[i], path[i + 1])].src_port == port
-                   for i in range(len(path) - 1)):
-                self._schedule(src, dst, 'congestion' if congested else 'load_change')
+            uses_port = any(
+                path[i] == dpid and
+                self.topology.links[(path[i], path[i + 1])].src_port == port
+                for i in range(len(path) - 1))
+            if uses_port:
+                rate = self._active_flow_rate(src, dst)
+                if rate >= ACTIVE_FLOW_MIN_MBPS:
+                    candidates.append((rate, src, dst))
+
+        if len(candidates) < 2:
+            self.metrics.log(
+                'congestion_no_reroute', dpid=dpid, port=port,
+                detail=f'active_flows={len(candidates)}; minimum=2')
+            return
+
+        # Move one measured flow rather than moving every flow together.
+        # Keeping the other flows on the original path prevents the alternate
+        # path from immediately becoming the new shared bottleneck.
+        _, src, dst = min(candidates)
+        self._schedule(src, dst, 'congestion')
+
+    def _active_flow_rate(self, src, dst):
+        stats_monitor = self.path_engine.stats_monitor
+        flow_stats = getattr(stats_monitor, 'flow_stats', {})
+        now = time.monotonic()
+        rates = [
+            sample['tx_mbps']
+            for (_dpid, _cookie, flow_src, flow_dst), sample in flow_stats.items()
+            if flow_src == src and flow_dst == dst
+            and not sample.get('stale', False)
+            and now - sample.get('updated', 0) <= FLOW_STATS_MAX_AGE
+        ]
+        return max(rates, default=0.0)
 
     def on_link_down(self, src_dpid, dst_dpid):
         self.metrics.log('reroute_trigger', dpid=src_dpid,

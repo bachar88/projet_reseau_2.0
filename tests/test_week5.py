@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import types
 import unittest
 from types import SimpleNamespace
@@ -61,6 +62,7 @@ class FakeTopology:
 class FakeStats:
     def __init__(self, rates):
         self.rates = rates
+        self.flow_stats = {}
 
     def link_rate(self, dpid, port):
         return self.rates.get((dpid, port))
@@ -70,7 +72,9 @@ class FakeHosts:
     def __init__(self):
         self.hosts = {
             'a': SimpleNamespace(ip='a', dpid=1, port=1),
-            'b': SimpleNamespace(ip='b', dpid=4, port=1)
+            'b': SimpleNamespace(ip='b', dpid=4, port=1),
+            'c': SimpleNamespace(ip='c', dpid=1, port=2),
+            'd': SimpleNamespace(ip='d', dpid=4, port=2)
         }
 
     def get(self, ip):
@@ -132,6 +136,47 @@ class Week5Tests(unittest.TestCase):
         manager._reroute('a', 'b', 'link_down', True)
         self.assertEqual(installed[('a', 'b')], [1, 3, 4])
         self.assertEqual(flows.operations, [('install', 2), ('delete', 1)])
+
+    def test_congestion_moves_only_one_active_flow(self):
+        topology = FakeTopology()
+        stats = FakeStats({})
+        now = time.monotonic()
+        stats.flow_stats = {
+            (1, 1, 'a', 'b'): {'tx_mbps': 4.0, 'updated': now, 'stale': False},
+            (1, 2, 'c', 'd'): {'tx_mbps': 4.5, 'updated': now, 'stale': False}
+        }
+        metrics = Metrics()
+        engine = PathEngine(topology, stats, metrics)
+        installed = {('a', 'b'): [1, 2, 4], ('c', 'd'): [1, 2, 4]}
+        manager = EventManager(topology, FakeHosts(), FakeFlows(), engine,
+                               installed, metrics)
+        scheduled = []
+        manager._schedule = lambda *args, **kwargs: scheduled.append((args, kwargs))
+
+        manager.on_congestion(1, 3, 0.85, True)
+
+        self.assertEqual(len(scheduled), 1)
+        self.assertEqual(scheduled[0][0], ('a', 'b', 'congestion'))
+
+    def test_congestion_does_not_move_a_single_flow_or_on_clear(self):
+        topology = FakeTopology()
+        stats = FakeStats({})
+        stats.flow_stats = {
+            (1, 1, 'a', 'b'): {
+                'tx_mbps': 9.0, 'updated': time.monotonic(), 'stale': False
+            }
+        }
+        metrics = Metrics()
+        engine = PathEngine(topology, stats, metrics)
+        manager = EventManager(topology, FakeHosts(), FakeFlows(), engine,
+                               {('a', 'b'): [1, 2, 4]}, metrics)
+        scheduled = []
+        manager._schedule = lambda *args, **kwargs: scheduled.append((args, kwargs))
+
+        manager.on_congestion(1, 3, 0.9, True)
+        manager.on_congestion(1, 3, 0.5, False)
+
+        self.assertEqual(scheduled, [])
 
     def test_down_link_is_removed_from_both_directions(self):
         import json

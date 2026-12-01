@@ -5,8 +5,12 @@
 #   sudo ./run.sh classic    reseau classique (STP), puis CLI Mininet
 #   sudo ./run.sh t1         test T1 (ports + debits/delais) sur les deux reseaux
 #   sudo ./run.sh t2t4       controleur + tests T2, T3, T4
-#   sudo ./run.sh baseline   mesures de reference STP (ping, iperf3, reconvergence)
-#   sudo ./run.sh stop       arrete tout (controleur + nettoyage Mininet)
+#   sudo ./run.sh baseline       mesures de reference STP (ping, iperf3, reconvergence)
+#   sudo ./run.sh campaign       campagne SC0-SC3 complete (STP + SDN)
+#   sudo ./run.sh campaign-quick campagne courte pour verification locale
+#   ./run.sh report-week78      rapports, graphiques et matrice ENF1-ENF9
+#   sudo ./run.sh demo           demo live SC0/SC1/SC2
+#   sudo ./run.sh stop           arrete tout (controleur + nettoyage Mininet)
 #
 # Option : USERSPACE=1 sudo -E ./run.sh ...  (datapath OVS userspace, sans
 # module noyau openvswitch). Les autres arguments sont transmis au script Python.
@@ -20,7 +24,18 @@ PIDFILE=/tmp/sdn_ryu.pid
 UOPT=""; [ "${USERSPACE:-0}" = "1" ] && UOPT="--userspace"
 mkdir -p results
 
-[ "$(id -u)" -eq 0 ] || { echo "Lancer avec sudo"; exit 1; }
+cmd=${1:-help}; shift || true
+if [ "$cmd" = report-week78 ]; then
+  [ "$(id -u)" -ne 0 ] || {
+    echo "Ne pas utiliser sudo pour générer les rapports (évite les fichiers appartenant à root)."
+    exit 1
+  }
+  $PY measurements/plot_comparison.py; rc1=$?
+  $PY measurements/verify_enf.py; rc2=$?
+  exit $(( rc1 || rc2 ))
+fi
+
+[ "$(id -u)" -eq 0 ] || { echo "Lancer cette commande avec sudo"; exit 1; }
 
 cleanup_mn() { mn -c >/dev/null 2>&1; }
 
@@ -44,7 +59,6 @@ start_ctrl() {
 }
 
 trap 'stop_ctrl' EXIT
-cmd=${1:-help}; shift || true
 
 case "$cmd" in
   sdn)      cleanup_mn; start_ctrl || exit 1
@@ -61,6 +75,12 @@ case "$cmd" in
   failure)  cleanup_mn; start_ctrl || exit 1
             $PY tests/failure_injection.py $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
   baseline) cleanup_mn; $PY measurements/baseline_stp.py $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
+  campaign) cleanup_mn; start_ctrl || exit 1
+            $PY measurements/campaign.py --mode both $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
+  campaign-quick) cleanup_mn; start_ctrl || exit 1
+            $PY measurements/campaign.py --quick --mode both $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
+  demo) cleanup_mn; start_ctrl || exit 1
+            $PY demo_live.py $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
   stop)     stop_ctrl; cleanup_mn ;;
   *)        sed -n '2,13p' "$0"; exit 1 ;;
 esac

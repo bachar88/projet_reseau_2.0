@@ -1,0 +1,67 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport technique — semaines 7–8</title><style>body{font:16px/1.5 Arial,sans-serif;max-width:1100px;margin:2em auto;padding:0 2em}table{border-collapse:collapse;width:100%;margin:1em 0}th,td{border:1px solid #bbb;padding:.4em;text-align:left}th{background:#eee}img{max-width:100%;height:auto}code,pre{background:#f4f4f4}code{padding:.1em .25em}pre{padding:1em;overflow:auto}@media print{body{margin:0}}</style></head><body><h1>Projet 7 — Rapport technique, semaines 7–8</h1>
+<h2>1. Objet et méthode</h2>
+<p>Comparaison du réseau classique/STP et du contrôleur SDN Ryu sur les scénarios SC0–SC3. Les conclusions ci-dessous sont calculées depuis <code>results/campaign/summary.csv</code>; les résultats incomplets restent explicitement partiels.</p>
+<ul>
+<li>Dernière mesure enregistrée : 2026-12-01T02:41:34+01:00.</li>
+<li>Répétitions attendues : 10.</li>
+<li>Topologie : losange s1–s4 avec lien transversal s2–s3; source : <code>config/topology.json</code>.</li>
+<li>Réseau classique : OVS standalone avec STP; SDN : Ryu OpenFlow 1.3, OVS <code>failMode=secure</code>.</li>
+<li>SC0/SC1 : deux flux TCP parallèles, h1→h3 et h2→h4.</li>
+<li>SC2/SC3 : ping horodaté h1→h3 pendant la coupure; une reprise n’est calculée que si un saut de séquence ICMP est observé.</li>
+</ul>
+<h2>2. Vérifications antérieures T1–T4</h2>
+<p>Ces mesures proviennent des exécutions précédentes, pas du CSV courant.</p>
+<table>
+<tr><th>Test</th><th>Classique / STP</th><th>SDN</th><th>Conclusion antérieure</th></tr>
+<tr><td>T1 débit h1→h3</td><td>9,48 Mb/s</td><td>9,48 Mb/s</td><td>Conforme au test de base</td></tr>
+<tr><td>T1 RTT h1→h3</td><td>25,695 ms</td><td>24,923 ms</td><td>Mesuré</td></tr>
+<tr><td>T2 pingAll / compteurs cœur</td><td>—</td><td>0 % perte / 73 paquets</td><td>Réussi</td></tr>
+<tr><td>T3 topologie</td><td>—</td><td>4/4 commutateurs, 5/5 liens</td><td>Réussi</td></tr>
+<tr><td>T4 installation</td><td>—</td><td>12/12 couples; médiane 2,73 ms, max 3,43 ms</td><td>Sous le seuil de 100 ms</td></tr>
+</table>
+<h2>3. Mesures de campagne disponibles</h2>
+<table>
+<tr><th>Scénario</th><th>Mode</th><th>Mesure</th><th>Moyenne</th><th>Écart-type</th><th>CV</th><th>n valide / attendu</th></tr>
+<tr><td>SC0</td><td>classic</td><td>Débit agrégé (Mb/s)</td><td>9.372</td><td>0.280</td><td>2.99 %</td><td>10/10</td></tr>
+<tr><td>SC1</td><td>classic</td><td>Débit agrégé (Mb/s)</td><td>9.258</td><td>0.260</td><td>2.81 %</td><td>10/10</td></tr>
+<tr><td>SC0</td><td>sdn</td><td>Débit agrégé (Mb/s)</td><td>12.523</td><td>2.755</td><td>22.00 %</td><td>10/10</td></tr>
+<tr><td>SC1</td><td>sdn</td><td>Débit agrégé (Mb/s)</td><td>13.136</td><td>2.961</td><td>22.54 %</td><td>10/10</td></tr>
+<tr><td>SC0</td><td>classic</td><td>RTT moyen (ms)</td><td>42.230</td><td>32.068</td><td>75.94 %</td><td>10/10</td></tr>
+<tr><td>SC0</td><td>sdn</td><td>RTT moyen (ms)</td><td>30.681</td><td>19.217</td><td>62.63 %</td><td>10/10</td></tr>
+<tr><td>SC2</td><td>classic</td><td>Reprise mesurée (s)</td><td>30.236</td><td>0.478</td><td>1.58 %</td><td>8/10</td></tr>
+<tr><td>SC3</td><td>classic</td><td>Reprise mesurée (s)</td><td>43.182</td><td>6.189</td><td>14.33 %</td><td>10/10</td></tr>
+<tr><td>SC2</td><td>sdn</td><td>Reprise mesurée (s)</td><td>0.037</td><td>0.006</td><td>15.58 %</td><td>9/10</td></tr>
+<tr><td>SC3</td><td>sdn</td><td>Reprise mesurée (s)</td><td>0.051</td><td>0.007</td><td>13.13 %</td><td>10/10</td></tr>
+<tr><td>SC2</td><td>classic</td><td>Débit TCP pendant la panne (Mb/s)</td><td>1.980</td><td>0.198</td><td>10.01 %</td><td>10/10</td></tr>
+<tr><td>SC3</td><td>classic</td><td>Débit TCP pendant la panne (Mb/s)</td><td>0.695</td><td>0.937</td><td>134.82 %</td><td>10/10</td></tr>
+<tr><td>SC2</td><td>sdn</td><td>Débit TCP pendant la panne (Mb/s)</td><td>6.824</td><td>0.017</td><td>0.25 %</td><td>10/10</td></tr>
+<tr><td>SC3</td><td>sdn</td><td>Débit TCP pendant la panne (Mb/s)</td><td>6.838</td><td>0.034</td><td>0.50 %</td><td>10/10</td></tr>
+</table>
+<p>Les agrégats de débit ne sont présents que lorsque les deux clients iperf3 ont terminé avec un JSON complet. Les enregistrements incomplets et les interruptions sans perte de ping ne contribuent pas aux moyennes.</p>
+<h2>4. Comparaison classique / SDN</h2>
+<table>
+<tr><th>Scénario</th><th>STP (Mb/s, n/N)</th><th>SDN (Mb/s, n/N)</th><th>Écart SDN–STP (Mb/s)</th></tr>
+<tr><td>SC0</td><td>9.372 (10/10)</td><td>12.523 (10/10)</td><td>3.150</td></tr>
+<tr><td>SC1</td><td>9.258 (10/10)</td><td>13.136 (10/10)</td><td>3.878</td></tr>
+</table>
+<p>Les échantillons incomplets sont signalés par n/N; un écart de moyenne sur des tailles d’échantillon différentes reste indicatif et ne valide pas à lui seul une exigence.</p>
+<h2>5. État ENF1–ENF9</h2>
+<p>La matrice détaillée, générée depuis les mesures disponibles, est dans <a href="ENF1-ENF9.md"><code>ENF1-ENF9.md</code></a>. ENF2 et ENF9 s’appuient sur les essais T2–T4 antérieurs et ne sont pas de nouveaux résultats de la campagne.</p>
+<h2>6. Débit pendant les pannes</h2>
+<p><img src="figures/throughput_failure_timeline.png" alt="Débit reçu pendant les pannes, coupure à t=0"></p>
+<h2>7. Reproduction</h2>
+<pre><code>
+sudo ./run.sh t1
+sudo ./run.sh t2t4
+sudo ./run.sh campaign --repetitions 10 --duration 60
+./run.sh report-week78
+</code></pre>
+<p>Les clients iperf3 et leurs fichiers JSON bruts sont conservés dans <code>results/campaign/raw/&lt;run_id&gt;/</code>. Un client incomplet provoque une erreur explicite et laisse un CSV partiel pour diagnostic.</p>
+<h2>8. Limites actuelles</h2>
+<ul>
+<li>ENF3 et ENF8 nécessitent de corréler les événements horodatés du contrôleur aux fenêtres SC1.</li>
+<li>ENF5 nécessite une capture et un calcul du trafic de contrôle.</li>
+<li>Le fast-failover OpenFlow n’est pas implémenté.</li>
+<li>Dans cette campagne, certaines pointes du graphe de panne dépassent les capacités configurées du cœur (5/10 Mb/s); vérifier les mesures et la mise en forme HTB avant de les interpréter comme débit soutenu.</li>
+<li>Les anciens résultats de reprise sans champ <code>missed_replies</code> ne sont pas considérés comme preuve de panne.</li>
+</ul></body></html>

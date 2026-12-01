@@ -56,9 +56,10 @@ class SDNController(app_manager.RyuApp):
         self.in_progress = {}     # (ip_a, ip_b) trie -> hub.Event
         self.stats = StatsMonitor(self.datapaths, self.topo, self.metrics)
         self.paths = PathEngine(self.topo, self.stats, self.metrics)
-        self.events = EventManager(self.topo, self.hosts, self.flows, self.paths,
-                                   self.installed, self.metrics)
-        self.stats.event_manager = self.events
+        self.event_manager = EventManager(
+            self.topo, self.hosts, self.flows, self.paths,
+            self.installed, self.metrics)
+        self.stats.event_manager = self.event_manager
         self.stats.start()
         self._state_file = os.path.join(RESULTS, 'topology_state.json')
         self._dumped_version = -1
@@ -122,19 +123,19 @@ class SDNController(app_manager.RyuApp):
     @set_ev_cls(topo_event.EventSwitchLeave)
     def _sw_leave(self, ev):
         for src, dst in self.topo.switch_leave(ev.switch.dp.id):
-            self.events.on_link_down(src, dst)
+            self.event_manager.on_link_down(src, dst)
 
     @set_ev_cls(topo_event.EventLinkAdd)
     def _link_add(self, ev):
         s, d = ev.link.src, ev.link.dst
         if self.topo.link_add(s.dpid, s.port_no, d.dpid, d.port_no):
-            self.events.on_link_up(s.dpid, d.dpid)
+            self.event_manager.on_link_up(s.dpid, d.dpid)
 
     @set_ev_cls(topo_event.EventLinkDelete)
     def _link_delete(self, ev):
         s, d = ev.link.src, ev.link.dst
         if self.topo.link_delete(s.dpid, s.port_no, d.dpid, d.port_no):
-            self.events.on_link_down(s.dpid, d.dpid)
+            self.event_manager.on_link_down(s.dpid, d.dpid)
 
     def _state_loop(self):
         """Ecrit l'etat du graphe quand il change (lu par topo_sdn.py et T3)."""
