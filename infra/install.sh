@@ -12,7 +12,7 @@ echo "== 1/4 Paquets systeme"
 apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
     mininet openvswitch-switch iperf3 tcpdump tshark iputils-ping \
-    iproute2 ethtool curl git python3-pip
+    iproute2 ethtool curl git python3-pip python3-pandas python3-matplotlib
 systemctl enable --now openvswitch-switch 2>/dev/null || \
     /usr/share/openvswitch/scripts/ovs-ctl start --system-id=random
 

@@ -1,0 +1,313 @@
+=== 2026-11-28 11:27:35 | etiquette : apres_pingall ===
+
+### ovs-vsctl show (les 4 commutateurs doivent etre connectes au controleur)
+6cfcc865-6a62-4fae-8a6b-7e5ecd696966
+    Bridge s3
+        Controller "tcp:127.0.0.1:6653"
+            is_connected: true
+        fail_mode: secure
+        Port s3-eth1
+            Interface s3-eth1
+        Port s3-eth2
+            Interface s3-eth2
+        Port s3-eth3
+            Interface s3-eth3
+        Port s3
+            Interface s3
+                type: internal
+    Bridge s4
+        Controller "tcp:127.0.0.1:6653"
+            is_connected: true
+        fail_mode: secure
+        Port s4-eth1
+            Interface s4-eth1
+        Port s4
+            Interface s4
+                type: internal
+        Port s4-eth3
+            Interface s4-eth3
+        Port s4-eth2
+            Interface s4-eth2
+        Port s4-eth4
+            Interface s4-eth4
+    Bridge s2
+        Controller "tcp:127.0.0.1:6653"
+            is_connected: true
+        fail_mode: secure
+        Port s2-eth3
+            Interface s2-eth3
+        Port s2
+            Interface s2
+                type: internal
+        Port s2-eth2
+            Interface s2-eth2
+        Port s2-eth1
+            Interface s2-eth1
+    Bridge s1
+        Controller "tcp:127.0.0.1:6653"
+            is_connected: true
+        fail_mode: secure
+        Port s1-eth1
+            Interface s1-eth1
+        Port s1-eth4
+            Interface s1-eth4
+        Port s1-eth2
+            Interface s1-eth2
+        Port s1
+            Interface s1
+                type: internal
+        Port s1-eth3
+            Interface s1-eth3
+    ovs_version: "4.0.0"
+
+##################### s1 #####################
+--- show (numerotation des ports : comparer au tableau 3 du rapport)
+OFPT_FEATURES_REPLY (OF1.3) (xid=0x2): dpid:0000000000000001
+n_tables:254, n_buffers:0
+capabilities: FLOW_STATS TABLE_STATS PORT_STATS GROUP_STATS QUEUE_STATS
+OFPST_PORT_DESC reply (OF1.3) (xid=0x3):
+ 1(s1-eth1): addr:42:40:de:fa:fc:d5
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ 2(s1-eth2): addr:c6:b0:2d:55:15:5a
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ 3(s1-eth3): addr:9a:a7:27:03:c4:86
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ 4(s1-eth4): addr:da:31:79:3f:09:3a
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ LOCAL(s1): addr:d2:26:97:dd:49:48
+     config:     PORT_DOWN
+     state:      LINK_DOWN
+     speed: 0 Mbps now, 0 Mbps max
+OFPT_GET_CONFIG_REPLY (OF1.3) (xid=0x5): frags=normal miss_send_len=0
+
+--- dump-flows (priorites, cookies, compteurs n_packets)
+OFPST_FLOW reply (OF1.3) (xid=0x2):
+ cookie=0x0, duration=316.084s, table=0, n_packets=693, n_bytes=41580, priority=65535,dl_dst=01:80:c2:00:00:0e,dl_type=0x88cc actions=CONTROLLER:65535
+ cookie=0x5d00000000000000, duration=316.085s, table=0, n_packets=8, n_bytes=336, priority=100,arp actions=CONTROLLER:65535
+ cookie=0x5d00000000000000, duration=316.085s, table=0, n_packets=42, n_bytes=3248, priority=5,ipv6 actions=drop
+ cookie=0x5d00000000003101, duration=180.808s, table=0, n_packets=4, n_bytes=392, priority=50,ip,nw_src=10.0.0.3,nw_dst=10.0.0.1 actions=output:1
+ cookie=0x5d00000000001301, duration=180.798s, table=0, n_packets=4, n_bytes=392, priority=50,ip,nw_src=10.0.0.1,nw_dst=10.0.0.3 actions=output:3
+ cookie=0x5d00000000002100, duration=82.803s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.2,nw_dst=10.0.0.1 actions=output:1
+ cookie=0x5d00000000001200, duration=82.802s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.1,nw_dst=10.0.0.2 actions=output:2
+ cookie=0x5d00000000004101, duration=82.734s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.4,nw_dst=10.0.0.1 actions=output:1
+ cookie=0x5d00000000001401, duration=82.718s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.1,nw_dst=10.0.0.4 actions=output:3
+ cookie=0x5d00000000002301, duration=82.645s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.2,nw_dst=10.0.0.3 actions=output:3
+ cookie=0x5d00000000003201, duration=82.644s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.3,nw_dst=10.0.0.2 actions=output:2
+ cookie=0x5d00000000002401, duration=82.597s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.2,nw_dst=10.0.0.4 actions=output:3
+ cookie=0x5d00000000004201, duration=82.596s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.4,nw_dst=10.0.0.2 actions=output:2
+ cookie=0x5d00000000000000, duration=316.085s, table=0, n_packets=0, n_bytes=0, priority=0 actions=CONTROLLER:65535
+
+--- dump-ports (trafic par lien)
+OFPST_PORT reply (OF1.3) (xid=0x2): 5 ports
+  port LOCAL: rx pkts=0, bytes=0, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=0, bytes=0, drop=0, errs=0, coll=0
+           duration=316.103s
+  port  4: rx pkts=359, bytes=21756, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=360, bytes=21816, drop=0, errs=0, coll=0
+           duration=316.111s
+  port  1: rx pkts=26, bytes=2108, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=372, bytes=22820, drop=1, errs=0, coll=0
+           duration=316.112s
+  port  2: rx pkts=24, bytes=1908, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=372, bytes=22740, drop=0, errs=0, coll=0
+           duration=316.112s
+  port  3: rx pkts=369, bytes=22736, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=370, bytes=22796, drop=0, errs=0, coll=0
+           duration=316.111s
+
+--- dump-groups (vide tant que le fast-failover n'est pas realise)
+OFPST_GROUP_DESC reply (OF1.3) (xid=0x2):
+
+##################### s2 #####################
+--- show (numerotation des ports : comparer au tableau 3 du rapport)
+OFPT_FEATURES_REPLY (OF1.3) (xid=0x2): dpid:0000000000000002
+n_tables:254, n_buffers:0
+capabilities: FLOW_STATS TABLE_STATS PORT_STATS GROUP_STATS QUEUE_STATS
+OFPST_PORT_DESC reply (OF1.3) (xid=0x3):
+ 1(s2-eth1): addr:d6:30:c3:dc:a1:b4
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ 2(s2-eth2): addr:12:28:f5:19:00:4b
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ 3(s2-eth3): addr:72:e6:6f:d7:0b:b0
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ LOCAL(s2): addr:3a:dd:a1:bd:78:44
+     config:     PORT_DOWN
+     state:      LINK_DOWN
+     speed: 0 Mbps now, 0 Mbps max
+OFPT_GET_CONFIG_REPLY (OF1.3) (xid=0x5): frags=normal miss_send_len=0
+
+--- dump-flows (priorites, cookies, compteurs n_packets)
+OFPST_FLOW reply (OF1.3) (xid=0x2):
+ cookie=0x0, duration=316.028s, table=0, n_packets=1039, n_bytes=62340, priority=65535,dl_dst=01:80:c2:00:00:0e,dl_type=0x88cc actions=CONTROLLER:65535
+ cookie=0x5d00000000000000, duration=316.030s, table=0, n_packets=0, n_bytes=0, priority=100,arp actions=CONTROLLER:65535
+ cookie=0x5d00000000000000, duration=316.030s, table=0, n_packets=32, n_bytes=2452, priority=5,ipv6 actions=drop
+ cookie=0x5d00000000003101, duration=180.844s, table=0, n_packets=4, n_bytes=392, priority=50,ip,nw_src=10.0.0.3,nw_dst=10.0.0.1 actions=output:1
+ cookie=0x5d00000000001301, duration=180.839s, table=0, n_packets=4, n_bytes=392, priority=50,ip,nw_src=10.0.0.1,nw_dst=10.0.0.3 actions=output:2
+ cookie=0x5d00000000004101, duration=82.769s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.4,nw_dst=10.0.0.1 actions=output:1
+ cookie=0x5d00000000001401, duration=82.759s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.1,nw_dst=10.0.0.4 actions=output:2
+ cookie=0x5d00000000002301, duration=82.684s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.2,nw_dst=10.0.0.3 actions=output:2
+ cookie=0x5d00000000003201, duration=82.681s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.3,nw_dst=10.0.0.2 actions=output:1
+ cookie=0x5d00000000002401, duration=82.635s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.2,nw_dst=10.0.0.4 actions=output:2
+ cookie=0x5d00000000004201, duration=82.634s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.4,nw_dst=10.0.0.2 actions=output:1
+ cookie=0x5d00000000000000, duration=316.031s, table=0, n_packets=0, n_bytes=0, priority=0 actions=CONTROLLER:65535
+
+--- dump-ports (trafic par lien)
+OFPST_PORT reply (OF1.3) (xid=0x2): 4 ports
+  port LOCAL: rx pkts=0, bytes=0, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=0, bytes=0, drop=0, errs=0, coll=0
+           duration=316.053s
+  port  1: rx pkts=370, bytes=22796, drop=1, errs=0, frame=0, over=0, crc=0
+           tx pkts=369, bytes=22736, drop=0, errs=0, coll=0
+           duration=316.060s
+  port  2: rx pkts=369, bytes=22736, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=369, bytes=22736, drop=0, errs=0, coll=0
+           duration=316.060s
+  port  3: rx pkts=359, bytes=21756, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=360, bytes=21816, drop=0, errs=0, coll=0
+           duration=316.060s
+
+--- dump-groups (vide tant que le fast-failover n'est pas realise)
+OFPST_GROUP_DESC reply (OF1.3) (xid=0x2):
+
+##################### s3 #####################
+--- show (numerotation des ports : comparer au tableau 3 du rapport)
+OFPT_FEATURES_REPLY (OF1.3) (xid=0x2): dpid:0000000000000003
+n_tables:254, n_buffers:0
+capabilities: FLOW_STATS TABLE_STATS PORT_STATS GROUP_STATS QUEUE_STATS
+OFPST_PORT_DESC reply (OF1.3) (xid=0x3):
+ 1(s3-eth1): addr:76:e3:c3:c6:0f:96
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ 2(s3-eth2): addr:96:f6:2d:f2:ae:e9
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ 3(s3-eth3): addr:8a:1b:d5:5d:72:16
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ LOCAL(s3): addr:ee:1b:c3:5b:9f:48
+     config:     PORT_DOWN
+     state:      LINK_DOWN
+     speed: 0 Mbps now, 0 Mbps max
+OFPT_GET_CONFIG_REPLY (OF1.3) (xid=0x5): frags=normal miss_send_len=0
+
+--- dump-flows (priorites, cookies, compteurs n_packets)
+OFPST_FLOW reply (OF1.3) (xid=0x2):
+ cookie=0x0, duration=315.978s, table=0, n_packets=1038, n_bytes=62280, priority=65535,dl_dst=01:80:c2:00:00:0e,dl_type=0x88cc actions=CONTROLLER:65535
+ cookie=0x5d00000000000000, duration=315.981s, table=0, n_packets=0, n_bytes=0, priority=100,arp actions=CONTROLLER:65535
+ cookie=0x5d00000000000000, duration=315.981s, table=0, n_packets=32, n_bytes=2452, priority=5,ipv6 actions=drop
+ cookie=0x5d00000000000000, duration=315.981s, table=0, n_packets=0, n_bytes=0, priority=0 actions=CONTROLLER:65535
+
+--- dump-ports (trafic par lien)
+OFPST_PORT reply (OF1.3) (xid=0x2): 4 ports
+  port LOCAL: rx pkts=0, bytes=0, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=0, bytes=0, drop=0, errs=0, coll=0
+           duration=315.997s
+  port  1: rx pkts=360, bytes=21816, drop=1, errs=0, frame=0, over=0, crc=0
+           tx pkts=359, bytes=21756, drop=0, errs=0, coll=0
+           duration=316.007s
+  port  2: rx pkts=359, bytes=21756, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=359, bytes=21756, drop=0, errs=0, coll=0
+           duration=316.007s
+  port  3: rx pkts=360, bytes=21816, drop=1, errs=0, frame=0, over=0, crc=0
+           tx pkts=359, bytes=21756, drop=0, errs=0, coll=0
+           duration=316.008s
+
+--- dump-groups (vide tant que le fast-failover n'est pas realise)
+OFPST_GROUP_DESC reply (OF1.3) (xid=0x2):
+
+##################### s4 #####################
+--- show (numerotation des ports : comparer au tableau 3 du rapport)
+OFPT_FEATURES_REPLY (OF1.3) (xid=0x2): dpid:0000000000000004
+n_tables:254, n_buffers:0
+capabilities: FLOW_STATS TABLE_STATS PORT_STATS GROUP_STATS QUEUE_STATS
+OFPST_PORT_DESC reply (OF1.3) (xid=0x3):
+ 1(s4-eth1): addr:66:86:90:b2:80:a1
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ 2(s4-eth2): addr:62:5e:e6:4e:a9:4f
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ 3(s4-eth3): addr:22:b4:88:13:c1:1c
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ 4(s4-eth4): addr:6e:27:a8:8f:b4:db
+     config:     0
+     state:      LIVE
+     current:    10GB-FD COPPER
+     speed: 10000 Mbps now, 0 Mbps max
+ LOCAL(s4): addr:9e:f3:de:b9:1e:43
+     config:     PORT_DOWN
+     state:      LINK_DOWN
+     speed: 0 Mbps now, 0 Mbps max
+OFPT_GET_CONFIG_REPLY (OF1.3) (xid=0x5): frags=normal miss_send_len=0
+
+--- dump-flows (priorites, cookies, compteurs n_packets)
+OFPST_FLOW reply (OF1.3) (xid=0x2):
+ cookie=0x0, duration=315.903s, table=0, n_packets=692, n_bytes=41520, priority=65535,dl_dst=01:80:c2:00:00:0e,dl_type=0x88cc actions=CONTROLLER:65535
+ cookie=0x5d00000000000000, duration=315.905s, table=0, n_packets=9, n_bytes=378, priority=100,arp actions=CONTROLLER:65535
+ cookie=0x5d00000000000000, duration=315.905s, table=0, n_packets=42, n_bytes=3252, priority=5,ipv6 actions=drop
+ cookie=0x5d00000000003101, duration=180.890s, table=0, n_packets=4, n_bytes=392, priority=50,ip,nw_src=10.0.0.3,nw_dst=10.0.0.1 actions=output:3
+ cookie=0x5d00000000001301, duration=180.888s, table=0, n_packets=4, n_bytes=392, priority=50,ip,nw_src=10.0.0.1,nw_dst=10.0.0.3 actions=output:1
+ cookie=0x5d00000000004101, duration=82.812s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.4,nw_dst=10.0.0.1 actions=output:3
+ cookie=0x5d00000000001401, duration=82.808s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.1,nw_dst=10.0.0.4 actions=output:2
+ cookie=0x5d00000000002301, duration=82.733s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.2,nw_dst=10.0.0.3 actions=output:1
+ cookie=0x5d00000000003201, duration=82.728s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.3,nw_dst=10.0.0.2 actions=output:3
+ cookie=0x5d00000000002401, duration=82.684s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.2,nw_dst=10.0.0.4 actions=output:2
+ cookie=0x5d00000000004201, duration=82.681s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.4,nw_dst=10.0.0.2 actions=output:3
+ cookie=0x5d00000000003400, duration=82.555s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.3,nw_dst=10.0.0.4 actions=output:2
+ cookie=0x5d00000000004300, duration=82.554s, table=0, n_packets=2, n_bytes=196, priority=50,ip,nw_src=10.0.0.4,nw_dst=10.0.0.3 actions=output:1
+ cookie=0x5d00000000000000, duration=315.905s, table=0, n_packets=0, n_bytes=0, priority=0 actions=CONTROLLER:65535
+
+--- dump-ports (trafic par lien)
+OFPST_PORT reply (OF1.3) (xid=0x2): 5 ports
+  port LOCAL: rx pkts=0, bytes=0, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=0, bytes=0, drop=0, errs=0, coll=0
+           duration=315.925s
+  port  1: rx pkts=26, bytes=2060, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=375, bytes=22996, drop=0, errs=0, coll=0
+           duration=315.931s
+  port  4: rx pkts=359, bytes=21756, drop=1, errs=0, frame=0, over=0, crc=0
+           tx pkts=359, bytes=21756, drop=0, errs=0, coll=0
+           duration=315.934s
+  port  2: rx pkts=25, bytes=1998, drop=0, errs=0, frame=0, over=0, crc=0
+           tx pkts=372, bytes=22740, drop=0, errs=0, coll=0
+           duration=315.931s
+  port  3: rx pkts=369, bytes=22736, drop=1, errs=0, frame=0, over=0, crc=0
+           tx pkts=369, bytes=22736, drop=0, errs=0, coll=0
+           duration=315.935s
+
+--- dump-groups (vide tant que le fast-failover n'est pas realise)
+OFPST_GROUP_DESC reply (OF1.3) (xid=0x2):

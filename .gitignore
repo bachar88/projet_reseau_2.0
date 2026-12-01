@@ -5,3 +5,4 @@ __pycache__/
 *.pcapng
 results/*
 !results/.gitkeep
+documents/*.pdf

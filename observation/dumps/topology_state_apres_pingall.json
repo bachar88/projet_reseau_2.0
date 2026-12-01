@@ -1,0 +1,104 @@
+{
+  "switches": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "links": [
+    {
+      "src": 2,
+      "src_port": 1,
+      "dst": 1,
+      "dst_port": 3,
+      "capacity_mbps": 10,
+      "delay_ms": 5,
+      "state": "UP"
+    },
+    {
+      "src": 1,
+      "src_port": 3,
+      "dst": 2,
+      "dst_port": 1,
+      "capacity_mbps": 10,
+      "delay_ms": 5,
+      "state": "UP"
+    },
+    {
+      "src": 3,
+      "src_port": 3,
+      "dst": 2,
+      "dst_port": 3,
+      "capacity_mbps": 10,
+      "delay_ms": 5,
+      "state": "UP"
+    },
+    {
+      "src": 3,
+      "src_port": 1,
+      "dst": 1,
+      "dst_port": 4,
+      "capacity_mbps": 5,
+      "delay_ms": 5,
+      "state": "UP"
+    },
+    {
+      "src": 1,
+      "src_port": 4,
+      "dst": 3,
+      "dst_port": 1,
+      "capacity_mbps": 5,
+      "delay_ms": 5,
+      "state": "UP"
+    },
+    {
+      "src": 2,
+      "src_port": 3,
+      "dst": 3,
+      "dst_port": 3,
+      "capacity_mbps": 10,
+      "delay_ms": 5,
+      "state": "UP"
+    },
+    {
+      "src": 4,
+      "src_port": 3,
+      "dst": 2,
+      "dst_port": 2,
+      "capacity_mbps": 10,
+      "delay_ms": 5,
+      "state": "UP"
+    },
+    {
+      "src": 4,
+      "src_port": 4,
+      "dst": 3,
+      "dst_port": 2,
+      "capacity_mbps": 5,
+      "delay_ms": 5,
+      "state": "UP"
+    },
+    {
+      "src": 3,
+      "src_port": 2,
+      "dst": 4,
+      "dst_port": 4,
+      "capacity_mbps": 5,
+      "delay_ms": 5,
+      "state": "UP"
+    },
+    {
+      "src": 2,
+      "src_port": 2,
+      "dst": 4,
+      "dst_port": 3,
+      "capacity_mbps": 10,
+      "delay_ms": 5,
+      "state": "UP"
+    }
+  ],
+  "core_links_up": 5,
+  "expected_core_links": 5,
+  "mismatches": [],
+  "hosts": {}
+}
