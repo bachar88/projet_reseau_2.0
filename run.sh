@@ -7,7 +7,9 @@
 #   sudo ./run.sh t2t4       controleur + tests T2, T3, T4
 #   sudo ./run.sh baseline       mesures de reference STP (ping, iperf3, reconvergence)
 #   sudo ./run.sh campaign       campagne SC0-SC3 complete (STP + SDN)
+#   sudo ./run.sh campaign-tracked campagne complete + archive dans report/campaign_raw/
 #   sudo ./run.sh campaign-quick campagne courte pour verification locale
+#   sudo ./run.sh eval           benchmark SDN complet SC0-SC6 + metriques transversales
 #   ./run.sh report-week78      rapports, graphiques et matrice ENF1-ENF9
 #   sudo ./run.sh demo           demo live SC0/SC1/SC2
 #   sudo ./run.sh stop           arrete tout (controleur + nettoyage Mininet)
@@ -77,8 +79,22 @@ case "$cmd" in
   baseline) cleanup_mn; $PY measurements/baseline_stp.py $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
   campaign) cleanup_mn; start_ctrl || exit 1
             $PY measurements/campaign.py --mode both $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
+  campaign-tracked)
+            cleanup_mn; start_ctrl || exit 1
+            $PY measurements/campaign.py --mode both $UOPT "$@"; rc=$?
+            cleanup_mn
+            TRACK_DIR="$ROOT/report/campaign_raw"
+            mkdir -p "$TRACK_DIR"
+            [ -f "$ROOT/results/campaign/summary.csv" ] && cp "$ROOT/results/campaign/summary.csv" "$TRACK_DIR/summary.csv"
+            [ -f "$ROOT/results/events.csv" ] && cp "$ROOT/results/events.csv" "$TRACK_DIR/events.csv"
+            [ -f "$ROOT/results/env_versions.txt" ] && cp "$ROOT/results/env_versions.txt" "$TRACK_DIR/env_versions.txt"
+            [ -n "${SUDO_USER:-}" ] && chown -R "$SUDO_USER": "$TRACK_DIR"
+            echo "*** Archive versionnable ecrite dans $TRACK_DIR"
+            exit $rc ;;
   campaign-quick) cleanup_mn; start_ctrl || exit 1
             $PY measurements/campaign.py --quick --mode both $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
+  eval)     cleanup_mn; start_ctrl || exit 1
+            $PY measurements/eval_sdn.py $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
   demo) cleanup_mn; start_ctrl || exit 1
             $PY demo_live.py $UOPT "$@"; rc=$?; cleanup_mn; exit $rc ;;
   stop)     stop_ctrl; cleanup_mn ;;

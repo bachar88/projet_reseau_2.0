@@ -16,18 +16,22 @@ class EventManager:
         self.installed = installed
         self.metrics = metrics
         self._pending = set()
+        self._no_reroute_logged = set()
 
     def on_congestion(self, dpid, port, utilization, congested):
-        self.metrics.log('congestion' if congested else 'congestion_cleared',
-                         dpid=dpid, port=port,
-                         detail=f'utilization_pct={utilization * 100:.2f}')
+        key = (dpid, port)
         if not congested:
-            return
+            self._no_reroute_logged.discard(key)
+            self.metrics.log('congestion_cleared',
+                             dpid=dpid, port=port,
+                             detail=f'utilization_pct={utilization * 100:.2f}')
+            return True
 
         candidates = []
         for (src, dst), path in list(self.installed.items()):
             uses_port = any(
                 path[i] == dpid and
+                (path[i], path[i + 1]) in self.topology.links and
                 self.topology.links[(path[i], path[i + 1])].src_port == port
                 for i in range(len(path) - 1))
             if uses_port:
@@ -36,16 +40,24 @@ class EventManager:
                     candidates.append((rate, src, dst))
 
         if len(candidates) < 2:
-            self.metrics.log(
-                'congestion_no_reroute', dpid=dpid, port=port,
-                detail=f'active_flows={len(candidates)}; minimum=2')
-            return
+            if key not in self._no_reroute_logged:
+                self._no_reroute_logged.add(key)
+                self.metrics.log('congestion', dpid=dpid, port=port,
+                                 detail=f'utilization_pct={utilization * 100:.2f}')
+                self.metrics.log(
+                    'congestion_no_reroute', dpid=dpid, port=port,
+                    detail=f'active_flows={len(candidates)}; minimum=2')
+            return False
 
+        self._no_reroute_logged.discard(key)
+        self.metrics.log('congestion', dpid=dpid, port=port,
+                         detail=f'utilization_pct={utilization * 100:.2f}')
         # Move one measured flow rather than moving every flow together.
         # Keeping the other flows on the original path prevents the alternate
         # path from immediately becoming the new shared bottleneck.
         _, src, dst = min(candidates)
         self._schedule(src, dst, 'congestion')
+        return True
 
     def _active_flow_rate(self, src, dst):
         stats_monitor = self.path_engine.stats_monitor
@@ -132,7 +144,9 @@ class EventManager:
             self.path_engine.record_selection(src.dpid, dst.dpid, new_path)
             if old_path is not None:
                 old_id = self.topology.path_id(old_path)
-                self.flows.delete_path(pair_id, old_id)
+                if old_id != path_id:
+                    hub.sleep(0.05)
+                    self.flows.delete_path(pair_id, old_id)
             self.metrics.log('reroute', src=src_ip, dst=dst_ip,
                              path=self.topology.path_name(new_path),
                              detail=f'reason={reason}')

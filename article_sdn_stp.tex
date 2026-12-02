@@ -1,0 +1,144 @@
+\documentclass[conference,french]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\title{Routage Dynamique et Résilient dans les Réseaux Définis par Logiciel (SDN) : Conception, Implémentation sous Ryu/OpenFlow et Évaluation Comparative face au Protocole Spanning Tree (STP)}
+
+\author{
+  \IEEEauthorblockN{Équipe Projet 7 --- INSAT GL3}
+  \IEEEauthorblockA{Institut National des Sciences Appliquées et de Technologie (INSAT), Tunis\\
+  Encadrant : Pr. Kamel Karoui}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Les réseaux commutés traditionnels reposant sur le protocole Spanning Tree (STP) garantissent l'absence de boucles de couche 2 en bloquant les liens redondants, ce qui limite la bande passante agrégée exploitable et impose des délais de reconvergence de plusieurs dizaines de secondes lors d'une coupure. Cet article présente la conception, l'implémentation et l'évaluation expérimentale d'un plan de contrôle SDN (OpenFlow~1.3 / Ryu~4.34) déployé en émulation Mininet sur une topologie en losange à quatre commutateurs Open vSwitch avec lien transversal. Le contrôleur intègre huit modules découplés assurant la découverte LLDP, l'ARP par procuration sans inondation sur le c\oe{}ur, la télémétrie périodique lissée par EMA ($\alpha = 0{,}3$), le calcul de chemins à capacité résiduelle maximale avec hystérésis ($20\,\%$) et temporisation ($5{,}0\text{ s}$), ainsi que la programmation \textit{make-before-break} à barrières OpenFlow. Sur une campagne de $10$ répétitions (version antérieure aux correctifs d'audit), le débit agrégé en charge parallèle (SC1) passe de $9{,}258 \pm 0{,}260\text{ Mb/s}$ sous STP à $13{,}136 \pm 2{,}961\text{ Mb/s}$ sous SDN ($87{,}6\,\%$ du plafond théorique de $15\text{ Mb/s}$) ; l'évaluation finale confirme ce niveau ($13{,}189\text{ Mb/s}$, $87{,}9\,\%$). En cas de coupure de lien, l'interruption du plan de données passe de $30{,}236 \pm 0{,}478\text{ s}$ (SC2, $n=8/10$) et $43{,}182 \pm 6{,}189\text{ s}$ (SC3, $n=10/10$) sous STP à $0{,}0365 \pm 0{,}0057\text{ s}$ (SC2, $n=9/10$) et $0{,}0510 \pm 0{,}0067\text{ s}$ (SC3, $n=10/10$) sous SDN, soit un facteur d'environ $800$. Une exécution antérieure a toutefois présenté une interruption aberrante de $1{,}528\text{ s}$ en SC2, non reproduite lors de l'évaluation finale ($36{,}4\text{ ms}$). Le contrôleur reste stable sans oscillation sur $30\text{ s}$ et maintient le transfert sans perte lorsqu'il est arrêté (\texttt{failMode='secure'}). Le trafic de contrôle hors LLDP ($74{,}6\text{ kb/s}$) dépasse toutefois l'objectif de $50\text{ kb/s}$, principalement à cause de la télémétrie périodique.
+\end{abstract}
+
+\begin{IEEEkeywords}
+SDN, OpenFlow 1.3, Ryu, Spanning Tree Protocol (STP), Open vSwitch, Mininet, Ingénierie de trafic, Tolérance aux pannes.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Dans les architectures Ethernet classiques, le protocole Spanning Tree (STP, IEEE~802.1D)~\cite{ieee8021d} élimine les boucles de diffusion en élisant un pont racine et en plaçant certains ports redondants dans l'état \textit{blocking}. Ce mécanisme entraîne deux limites structurelles majeures : (i) une sous-utilisation chronique des liens secondaires pourtant disponibles, et (ii) une reconvergence lente ($\approx 30\text{ s}$) lors de la défaillance d'un lien actif, en raison des phases d'écoute (\textit{listening}) et d'apprentissage (\textit{learning}) de $15\text{ s}$ chacune~\cite{ieee8021d}.
+
+Le paradigme des réseaux définis par logiciel (SDN)~\cite{kreutz2015sdn} sépare le plan de contrôle du plan de données via une interface normalisée telle qu'OpenFlow~\cite{mckeown2008openflow,onf_openflow13}. Cette séparation offre au contrôleur une vue globale du graphe réseau et permet une ingénierie de trafic dynamique fondée sur l'état instantané des liens, suivant des principes illustrés à grande échelle par l'ordonnancement dynamique de flux (Hedera~\cite{alfares2010hedera}), le routage centralisé sur WAN (B4~\cite{jain2013b4}) et les systèmes d'exploitation réseau SDN (ONOS~\cite{berde2014onos}).
+
+Ce travail présente la réalisation complète d'un contrôleur Ryu~\cite{ryu_docs} modulaire, les correctifs de stabilité identifiés lors de l'audit expérimental et son évaluation comparative face au STP dans un banc d'émulation Mininet~\cite{lantz2010mininet} à $4$ commutateurs.
+
+\section{Banc d'essai expérimental et topologie}
+Tous les résultats présentés proviennent d'une émulation sous Mininet~2.3.0~\cite{lantz2010mininet} (\texttt{TCLink} avec mise en forme HTB et émulation de délai \texttt{netem}) sur une machine virtuelle Ubuntu~26.04.1~LTS (noyau \texttt{7.0.0-44-generic}), avec Open vSwitch~3.7.1 (module noyau actif), \texttt{iperf3}~3.20 et \texttt{tshark}~4.6.4. Sur le plan logiciel, le contrôleur Ryu~4.34~\cite{ryu_docs} et \texttt{eventlet}~0.30.2 sont isolés dans un environnement virtuel dédié Python~3.9.25 (\texttt{.venv-ryu}) afin d'éviter l'incompatibilité d'\texttt{eventlet}~0.30.2 avec Python~3.14.4 système utilisé par Mininet ; les deux plans communiquent exclusivement via le canal OpenFlow~1.3~\cite{onf_openflow13} TCP sur \texttt{127.0.0.1:6653}.
+
+La topologie (source unique \texttt{config/topology.json}, sous-réseau \texttt{10.0.0.0/24}) comprend quatre commutateurs OVS (\texttt{s1}--\texttt{s4}, DPIDs $1$--$4$) formant un losange complété par un lien transversal \texttt{s2--s3} :
+\begin{itemize}
+  \item \textbf{Liens d'accès} (\texttt{h1} \texttt{10.0.0.1} sur \texttt{s1:1}, \texttt{h2} \texttt{10.0.0.2} sur \texttt{s1:2}, \texttt{h3} \texttt{10.0.0.3} sur \texttt{s4:1}, \texttt{h4} \texttt{10.0.0.4} sur \texttt{s4:2}) : $100\text{ Mb/s}$, délai $1\text{ ms}$.
+  \item \textbf{Chemin A} (\texttt{s1:3 <-> s2:1}, \texttt{s2:2 <-> s4:3}) : $10\text{ Mb/s}$, $5\text{ ms}$ par lien.
+  \item \textbf{Chemin B} (\texttt{s1:4 <-> s3:1}, \texttt{s3:2 <-> s4:4}) : $5\text{ Mb/s}$, $5\text{ ms}$ par lien.
+  \item \textbf{Lien transversal} (\texttt{s2:3 <-> s3:3}, activant les chemins C \texttt{s1-s2-s3-s4} et D \texttt{s1-s3-s2-s4}) : $10\text{ Mb/s}$, $5\text{ ms}$.
+\end{itemize}
+
+En mode classique STP, les commutateurs OVS opèrent en \texttt{failMode='standalone'} avec des priorités fixes ($\texttt{s1}=4096$, $\texttt{s2}=8192$, $\texttt{s3}=12288$, $\texttt{s4}=32768$), ce qui bloque \texttt{s3-eth3} et \texttt{s4-eth4} et confine tout le trafic au chemin~A. En mode SDN, les commutateurs utilisent OpenFlow~1.3 et \texttt{failMode='secure'}.
+
+\section{Architecture du contrôleur SDN}
+Le contrôleur est structuré en huit modules faiblement couplés :
+\begin{enumerate}
+  \item \textbf{\texttt{SDNController}} : négocie le handshake OpenFlow~1.3 (\texttt{OFPSwitchFeatures}), dispatche \texttt{Packet-In}, \texttt{Port-Status} et \texttt{ErrorMsg}, et réagit immédiatement à \texttt{OFPPS\_LINK\_DOWN} (ou \texttt{OFPPR\_DELETE}) sur les ports de c\oe{}ur connus via \texttt{topo.link\_delete()} et \texttt{event\_manager.on\_link\_down()} sans attendre l'expiration LLDP ($5$--$8\text{ s}$).
+  \item \textbf{\texttt{TopologyManager}} : construit le graphe orienté $G=(V,E)$ par LLDP (\texttt{ryu.topology}) et l'enrichit par les capacités $C_e$ et délais issus de \texttt{topology.json}.
+  \item \textbf{\texttt{HostTracker}} : apprend les hôtes $(\text{dpid}, \text{port}, \text{ipv4})$ uniquement sur les ports d'accès, interdisant toute inondation ARP sur le c\oe{}ur.
+  \item \textbf{\texttt{StatsMonitor}} : interroge \texttt{OFPFlowStatsRequest} puis \texttt{OFPPortStatsRequest} toutes les $1{,}0\text{ s}$, lisse le débit mesuré par moyenne mobile exponentielle ($\alpha = 0{,}3$) :
+  \begin{equation}
+    \hat{R}_t(e) = \alpha R_t(e) + (1 - \alpha)\hat{R}_{t-1}(e),
+  \end{equation}
+  marque les statistiques périmées après $3{,}0\text{ s}$, déclenche une alerte de congestion à $\ge 80\,\%$ d'utilisation et la lève à $\le 60\,\%$. L'interrogation préalable des flux assure la disponibilité des débits par couple lors du calcul de congestion.
+  \item \textbf{\texttt{PathEngine}} : énumère les chemins simples et maximise la capacité résiduelle goulot :
+  \begin{equation}
+    B_{\text{res}}(P) = \min_{e \in P} \max\bigl(0,\, C_e - \hat{R}(e)\bigr),
+  \end{equation}
+  en départageant par le nombre de sauts, tout en appliquant une hystérésis de $20\,\%$ ($\gamma = 0{,}20$) et un délai de refroidissement par flux de $5{,}0\text{ s}$.
+  \item \textbf{\texttt{FlowProgrammer}} : installe des règles IPv4 unidirectionnelles (\texttt{priority=50}, cookies \texttt{0x5D << 56 | pair\_id << 8 | path\_id}), le proxy ARP unicast (\texttt{priority=100}), l'abandon IPv6 (\texttt{priority=5}) et le table-miss (\texttt{priority=0}), en respectant le protocole \textit{make-before-break} (aval vers amont, \texttt{OFPBarrierRequest} après chaque commutateur, nouvelle tentative unique en cas d'\texttt{OFPErrorMsg}).
+  \item \textbf{\texttt{EventManager}} : traite en boucle fermée \texttt{LINK\_DOWN}, \texttt{LINK\_UP} (après $5{,}2\text{ s}$) et \texttt{CONGESTION}. Pour prévenir l'oscillation de troupeau (\textit{herd oscillation}), un seul flux actif ($\ge 0{,}5\text{ Mb/s}$, le moins consommateur afin de s'adapter au chemin~B de $5\text{ Mb/s}$) est migré lorsqu'au moins deux flux partagent le port congestionné. La suppression de l'ancien chemin est protégée contre les collisions de cookies par \texttt{if old\_id != path\_id:}, et un délai de drainage de $50\text{ ms}$ (\texttt{hub.sleep(0.05)}) a été intégré après la campagne pour laisser s'écouler les paquets en transit avant \texttt{delete\_path()}.
+  \item \textbf{\texttt{MetricsLogger}} : journalise chaque transition horodatée dans \texttt{results/events.csv}.
+\end{enumerate}
+
+\section{Résultats expérimentaux et comparaison STP vs SDN}
+
+\subsection{Validation unitaire et fonctionnelle}
+L'ensemble des $27$ tests unitaires (\texttt{test\_week5.py}, \texttt{test\_campaign\_utils.py}, \texttt{test\_report\_generation.py}) passe sans erreur. En exécution Mininet/OVS réelle (exécution unique) :
+\begin{itemize}
+  \item \textbf{T5 (\texttt{run.sh t5})} : perte de $0{,}0\,\%$ au \texttt{pingAll} ; pour un flux UDP \texttt{iperf3} mesuré à $49{,}87\,\%$ de la capacité du lien de $10\text{ Mb/s}$, \texttt{StatsMonitor} rapporte une moyenne EMA de $36{,}73\,\%$ sur $10$ échantillons (dans la tolérance de $30\,\%$, \texttt{REUSSI}).
+  \item \textbf{Injection de pannes (\texttt{run.sh failure --scenario all})} : les $11$ vérifications réussissent (\texttt{link-down}, routage alternatif, perte $0{,}0\,\%$, \texttt{link-up}, $6$ cycles de \textit{flapping} rétablis avec $0{,}0\,\%$ de perte, partition c\oe{}ur détectée à $66{,}67\,\%$ de perte puis rétablie à $0{,}0\,\%$, détection et migration de congestion sur le chemin~A).
+\end{itemize}
+
+\subsection{Référence classique STP}
+Sur la campagne complète ($n=10$ répétitions), STP plafonne le débit agrégé en charge parallèle (SC1) à $9{,}258 \pm 0{,}260\text{ Mb/s}$ ($n=10/10$) en raison du blocage du chemin~B. Lors de la coupure active \texttt{s2--s4} (SC2), la reconvergence atteint $30{,}236 \pm 0{,}478\text{ s}$ ($n=8/10$ valides) et $43{,}182 \pm 6{,}189\text{ s}$ lors de la coupure \texttt{s1--s2} (SC3, $n=10/10$). Sur l'exécution de référence préalable \texttt{baseline\_stp.py --quick} ($n=1$, durée $28{,}969\text{ s}$), la sonde \texttt{ping -D -i 0.01} a perdu $1\,689$ paquets ICMP (cadence effective observée de $\approx 58{,}3\text{ pkt/s}$).
+
+\subsection{Synthèse comparative STP vs SDN (SC0--SC6)}
+Les résultats proviennent de trois séries expérimentales distinctes : (i) la \textbf{campagne de $10$ répétitions} (\texttt{campaign.py}, fichier agrégé \texttt{report/figures/stats.csv}), exécutée sur la version de référence \texttt{s7+s8} \textit{antérieure} aux correctifs d'audit (basculement instantané sur \texttt{OFPPortStatus}, garde de collision de cookies, inversion de sondage \texttt{StatsMonitor}, drainage de $50\text{ ms}$) ; (ii) une \textbf{exécution d'évaluation antérieure} (\texttt{eval\_sdn.py}, $n=1$) réalisée après les correctifs d'audit mais avant le drainage ; (iii) l'\textbf{évaluation finale} (\texttt{eval\_sdn.py}, $n=1$) exécutée sur le code final, drainage de $50\text{ ms}$ inclus. Dans \texttt{campaign.py}, le scénario nommé \texttt{SC0} lance en réalité deux flux parallèles (\texttt{h1->h3} + \texttt{h2->h4}), produisant $9{,}372 \pm 0{,}280\text{ Mb/s}$ sous STP contre $12{,}523 \pm 2{,}755\text{ Mb/s}$ sous SDN ($n=10/10$) ; il est distingué ci-après sous le nom \texttt{SC0-parallèle} afin de réserver \texttt{SC0} au flux nominal unique \texttt{h1->h3} ($9{,}421\text{ Mb/s}$ sur \texttt{baseline\_stp.py}, $n=1$, contre $9{,}526\text{ Mb/s}$ en évaluation finale). Le tableau~\ref{tab:comp} synthétise l'ensemble des mesures.
+
+\begin{table}[htbp]
+\centering
+\caption{Comparaison expérimentale STP vs SDN (campagne $n=10$ pré-correctifs et évaluation unitaire SC0--SC6)}
+\label{tab:comp}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Scénario / Métrique} & \textbf{STP} & \textbf{SDN (Ryu)} & \textbf{Objectif} \\
+\midrule
+SC0 Débit nominal \texttt{h1->h3} (Mb/s, $n=1$) & $9{,}421$ (hist.) & $9{,}533$ & $\approx 9{,}4$ \\
+SC0 RTT moyen (ms, $n=1$) & $25{,}695$ (hist. T1) & $25{,}139$ & $\approx 24$ \\
+SC0-parallèle Débit agrégé (Mb/s, $n=10$) & $9{,}372 \pm 0{,}280$ & $12{,}523 \pm 2{,}755$ & $\approx 14$--$15$ \\
+SC1 Débit agrégé camp. (Mb/s, $n=10$) & $9{,}258 \pm 0{,}260$ & $13{,}136 \pm 2{,}961$ & $\approx 14$--$15$ \\
+SC1 Débit agrégé \texttt{eval} (Mb/s, $n=1$) & $9{,}403$ ($n=1$) & $13{,}335$ ($88{,}9\,\%$) & $\approx 14$--$15$ \\
+SC1 Réaction congestion (s, $n=1$) & N/A & $0{,}004$ & $\le 3{,}0$ \\
+SC2 Reprise plan données (s) & $30{,}236 \pm 0{,}478$ ($n=8/10$) & $0{,}0365 \pm 0{,}0057$ ($n=9/10$)$^{\ddagger}$ & $< 1{,}0$ \\
+SC2 Basculement contrôleur (s, $n=1$) & N/A & $0{,}0249$ & $< 1{,}0$ \\
+SC2 Paquets perdus ($n=1$) & $1\,689$ ($\approx 58\text{ pkt/s}$) & $4$ & minimisé \\
+SC3 Reprise plan données (s, $n=10$) & $43{,}182 \pm 6{,}189$ & $0{,}0510 \pm 0{,}0067$ & $< 1{,}0$ \\
+SC3 Basculement contrôleur (s, $n=1$) & N/A & $0{,}0123$ ($4$ paquets) & $< 1{,}0$ \\
+SC4 Stabilité 30\,s (flapping, $n=1$) & N/A & $0$ osc. ($0{,}0\,\%$ perte) & $0$ \\
+SC5 Arrêt contrôleur (\texttt{secure}, $n=1$) & N/A & $0{,}0\,\%$ perte & $0\,\%$ perte \\
+SC6 Isolement c\oe{}ur \& reprise ($n=1$) & N/A & $66{,}7\,\% \to 0{,}0\,\%$ & reprise $0\,\%$ \\
+Latence \texttt{Flow-Mod} ($n=36$, ms) & N/A & méd. $8{,}83$ ($8{,}10 \pm 5{,}44$, max $20{,}08$) & $< 100$ \\
+Surcharge hors LLDP (kb/s, $n=1$) & N/A & $76{,}71^{\dagger}$ & $< 50$ \\
+\bottomrule
+\multicolumn{4}{l}{\footnotesize $^{\ddagger}$Valeur aberrante observée en exécution unique \texttt{eval} : $1{,}528\text{ s}$ (rafale en file, RTT $\approx 1{,}5\text{ s}$, paquets retardés et non perdus).}\\
+\multicolumn{4}{l}{\footnotesize $^{\dagger}$Mesure pré-drainage (\texttt{sc1\_control.pcap}) incluant $38$ \texttt{Packet-In} en transit ($13{,}2\text{ kb/s}$) ; délai de drainage de $50\text{ ms}$ à re-mesurer.}
+\end{tabular}%
+}
+\end{table}
+
+Sur la campagne SC1 ($n=10/10$), le débit agrégé SDN atteint $13{,}136 \pm 2{,}961\text{ Mb/s}$, soit $87{,}6\,\%$ du plafond théorique de $15\text{ Mb/s}$ ($10\text{ Mb/s}$ sur le chemin~A plus $5\text{ Mb/s}$ sur le chemin~B) contre $9{,}258 \pm 0{,}260\text{ Mb/s}$ pour STP ($+41{,}9\,\%$). Les fichiers bruts par répétition de cette campagne (\texttt{summary.csv} et journaux par essai) ne figurent pas dans le dépôt versionné ; le minimum/maximum et l'instant exact de reroutage par répétition sont donc indisponibles, et la cause exacte de l'écart-type élevé ($\text{CV} = 22{,}54\,\%$) reste non établie (hypothèse : variabilité du déclenchement initial de la congestion avant rééquilibrage). Sur l'exécution unique \texttt{eval\_sdn.py} postérieure aux correctifs d'audit (fig.~\ref{fig:sc1}), le flux \texttt{h2->h4} est migré en $4\text{ ms}$ vers le chemin~B dès la détection de congestion ($t=0$), portant le débit applicatif \texttt{iperf3} à $13{,}335\text{ Mb/s}$ ($88{,}9\,\%$ de $15\text{ Mb/s}$). Le creux ponctuel à $8{,}022\text{ Mb/s}$ à $t=-1\text{ s}$ sur la figure~\ref{fig:sc1} est un artefact de mesure dû à une pause d'environ $180\text{ ms}$ lors de la transition \texttt{SC0 -> SC1} dans une fenêtre d'échantillonnage de $1\text{ s}$, tandis que l'écart entre $13{,}335\text{ Mb/s}$ (\texttt{iperf3} \texttt{sum\_received} moyenné sur $31{,}6\text{ s}$/$34{,}7\text{ s}$, phase de démarrage incluse) et les $\approx 14{,}7\text{ Mb/s}$ en régime établi provient de ce que les compteurs OVS L2 (\texttt{tx\_mbps}) incluent les en-têtes Ethernet/IP/TCP.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{report/figures/eval_sc1_throughput.png}
+  \caption{SC1 : répartition dynamique de la charge SDN entre les chemins~A et~B face au plafond STP.}
+  \label{fig:sc1}
+\end{figure}
+
+Sur les scénarios de panne~SC2 et~SC3 (fig.~\ref{fig:sc2}), la détection instantanée sur \texttt{OFPPortStatus} (\texttt{OFPPS\_LINK\_DOWN}) déclenche le reroutage complet des $8$ couples inter-commutateurs en $24{,}9\text{ ms}$ (coupure \texttt{s2--s4}) et $12{,}3\text{ ms}$ (coupure \texttt{s1--s2}). En campagne, la reprise du plan de données est de $0{,}0365 \pm 0{,}0057\text{ s}$ sur SC2 ($n=9/10$) et $0{,}0510 \pm 0{,}0067\text{ s}$ sur SC3 ($n=10/10$), réduisant les pertes à $4$ paquets ICMP (exécution unique \texttt{eval}) contre $1\,689$ sous STP ($n=1$). Sur l'exécution unique SC2 d'évaluation, un cas aberrant de $1{,}528\text{ s}$ a été observé malgré le basculement contrôleur de $24{,}9\text{ ms}$ : les paquets suivant les $4$ paquets perdus ont été mis en file d'attente puis délivrés en rafale avec un RTT temporaire de $1\,496\text{ ms}$ (retardés mais non perdus).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{report/figures/eval_sc2_stp_vs_sdn.png}
+  \caption{SC2/SC3 : temps de reconvergence et paquets ICMP perdus (échelle logarithmique, STP vs SDN).}
+  \label{fig:sc2}
+\end{figure}
+
+L'analyse de la capture \texttt{sc1\_control.pcap} (antérieure au correctif de drainage) mesure un trafic de contrôle hors LLDP de $76{,}71\text{ kb/s}$ ($663$ trames sur $37{,}33\text{ s}$), dont $38$ messages \texttt{Packet-In} ($61\,636\text{ o}$, soit $13{,}2\text{ kb/s}$) issus de paquets encore en transit sur le lien \texttt{s1--s2} juste après la suppression de l'ancienne règle. L'ajout d'un délai de drainage de $50\text{ ms}$ (\texttt{hub.sleep(0.05)}) avant \texttt{delete\_path()} dans \texttt{EventManager.\_reroute()} vise à éliminer ces \textit{misses} transitoires et devra être re-mesuré par une nouvelle capture SC1.
+
+\section{Conclusion}
+Nous avons conçu, corrigé et validé en émulation Mininet ($4$ commutateurs OVS) une architecture de routage SDN sous Ryu et OpenFlow~1.3 éliminant le blocage statique des chemins redondants de STP tout en prévenant les oscillations de charge et les collisions de cookies. Les mécanismes \textit{make-before-break} et la détection instantanée sur \texttt{OFPPortStatus} permettent d'atteindre $87{,}6\,\%$--$88{,}9\,\%$ du plafond de $15\text{ Mb/s}$ en charge parallèle et une reprise sub-seconde ($36{,}5\text{ ms}$--$51{,}0\text{ ms}$ en campagne) face aux pannes de liens, soit près de trois ordres de grandeur plus rapide que STP.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

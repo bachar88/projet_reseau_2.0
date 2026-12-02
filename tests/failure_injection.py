@@ -99,11 +99,16 @@ def run_congestion(net, topo, rows):
     time.sleep(3)
     hosts = {host['name']: host for host in topo['hosts']}
     source, destination = hosts['h1'], hosts['h3']
-    h1, h3 = net.get(source['name'], destination['name'])
+    source2, destination2 = hosts['h2'], hosts['h4']
+    h1, h2, h3, h4 = net.get(source['name'], source2['name'],
+                             destination['name'], destination2['name'])
     h3.cmd('iperf3 -s -1 -p 5201 >/dev/null 2>&1 &')
+    h4.cmd('iperf3 -s -1 -p 5202 >/dev/null 2>&1 &')
     time.sleep(0.5)
     started = time.time()
-    h1.cmd(f"iperf3 -c {destination['ip']} -p 5201 -u -b 9M -t 10 -J")
+    h2.cmd(f"iperf3 -c {destination2['ip']} -p 5202 -u -b 5M -t 10 -J >/dev/null 2>&1 &")
+    h1.cmd(f"iperf3 -c {destination['ip']} -p 5201 -u -b 4.5M -t 10 -J")
+    time.sleep(1)
     events = [row for row in read_events() if float(row['t']) >= started]
     source_switch = next(s for s in topo['switches']
                          if s['name'] == topo['named_paths']['A'][0])
@@ -113,9 +118,8 @@ def run_congestion(net, topo, rows):
     congested = any(row['event'] == 'congestion'
                     and row['dpid'] == str(source_switch['dpid'])
                     and row['port'] == str(source_port) for row in events)
-    rerouted = any(row['event'] == 'reroute' and row['src'] == source['ip']
-                   and row['dst'] == destination['ip'] and row['path'] != 'A'
-                   for row in events)
+    rerouted = any(row['event'] == 'reroute' and row['src'] in (source['ip'], source2['ip'])
+                   and row['path'] != 'A' for row in events)
     check(rows, 'congestion detected on path A', congested)
     check(rows, 'flow moved to an alternate path', rerouted)
 

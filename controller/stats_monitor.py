@@ -20,6 +20,7 @@ class StatsMonitor:
         self._port_samples = {}
         self._flow_samples = {}
         self._pending = {}
+        self._congestion_handled = set()
         self._running = False
 
     def start(self):
@@ -37,12 +38,6 @@ class StatsMonitor:
     def poll_once(self):
         for dpid, dp in list(self.datapaths.items()):
             ofp, parser = dp.ofproto, dp.ofproto_parser
-            port_request = parser.OFPPortStatsRequest(dp, 0, ofp.OFPP_ANY)
-            dp.set_xid(port_request)
-            self._pending[(dp.id, port_request.xid)] = {
-                'kind': 'port', 'body': [], 'sent': time.monotonic()
-            }
-            dp.send_msg(port_request)
             flow_request = parser.OFPFlowStatsRequest(
                 dp, 0, ofp.OFPTT_ALL, ofp.OFPP_ANY, ofp.OFPG_ANY, 0, 0,
                 parser.OFPMatch())
@@ -51,6 +46,12 @@ class StatsMonitor:
                 'kind': 'flow', 'body': [], 'sent': time.monotonic()
             }
             dp.send_msg(flow_request)
+            port_request = parser.OFPPortStatsRequest(dp, 0, ofp.OFPP_ANY)
+            dp.set_xid(port_request)
+            self._pending[(dp.id, port_request.xid)] = {
+                'kind': 'port', 'body': [], 'sent': time.monotonic()
+            }
+            dp.send_msg(port_request)
 
     def on_port_stats_reply(self, msg):
         rows = self._consume_reply(msg, 'port')
@@ -106,8 +107,18 @@ class StatsMonitor:
                 detail=f'tx_mbps={raw_mbps:.3f} ema_mbps={smoothed:.3f} '
                        f'utilization_pct={utilization * 100:.2f}')
             changed = congested if old is None else congested != old['congested']
-            if self.event_manager and changed:
-                self.event_manager.on_congestion(dpid, port, utilization, congested)
+            if not congested:
+                self._congestion_handled.discard(key)
+            if self.event_manager and (
+                changed or (
+                    congested and utilization >= CONGESTION_HIGH
+                    and key not in self._congestion_handled
+                )
+            ):
+                handled = self.event_manager.on_congestion(
+                    dpid, port, utilization, congested)
+                if congested and handled is not False:
+                    self._congestion_handled.add(key)
 
     def on_flow_stats_reply(self, msg):
         rows = self._consume_reply(msg, 'flow')

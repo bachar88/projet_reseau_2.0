@@ -263,6 +263,83 @@ class Week5Tests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn('flow_rejected', [event for event, _ in metrics.rows])
 
+    def test_cookie_collision_guard_skips_delete_when_path_id_matches(self):
+        topology = FakeTopology()
+        topology.path_id = lambda path: 0
+        topology.routes[1].pop(2)
+        stats = FakeStats({(1, 4): 1, (3, 2): 1})
+        metrics = Metrics()
+        engine = PathEngine(topology, stats, metrics)
+        installed = {('a', 'b'): [1, 2, 4]}
+        flows = FakeFlows()
+        manager = EventManager(topology, FakeHosts(), flows, engine, installed, metrics)
+        manager._reroute('a', 'b', 'link_down', True)
+        self.assertEqual(installed[('a', 'b')], [1, 3, 4])
+        self.assertEqual(flows.operations, [('install', 0)])
+
+    def test_congestion_retries_when_second_flow_appears_while_port_still_congested(self):
+        metrics = Metrics()
+        topology = SimpleNamespace(port_capacities={(1, 3): 10}, topo={'hosts': []})
+        monitor = StatsMonitor({}, topology, metrics)
+        calls = []
+
+        class RetryEventManager:
+            def __init__(self):
+                self.allow = False
+
+            def on_congestion(self, dpid, port, utilization, congested):
+                calls.append((dpid, port, round(utilization, 2), congested, self.allow))
+                return self.allow
+
+        em = RetryEventManager()
+        monitor.event_manager = em
+        datapath = SimpleNamespace(id=1, ofproto=SimpleNamespace(OFPMPF_REPLY_MORE=1))
+
+        def reply(xid, byte_count, duration):
+            monitor._pending[(1, xid)] = {'kind': 'port', 'body': [], 'sent': 0}
+            stat = SimpleNamespace(
+                port_no=3, tx_bytes=byte_count, duration_sec=duration, duration_nsec=0
+            )
+            monitor.on_port_stats_reply(
+                SimpleNamespace(datapath=datapath, xid=xid, flags=0, body=[stat])
+            )
+
+        reply(1, 0, 10)
+        reply(2, 1_125_000, 11)   # 9 Mb/s -> 90% congested, allow=False
+        em.allow = True
+        reply(3, 2_250_000, 12)   # still >= 80% -> retried, now allow=True
+        reply(4, 3_375_000, 13)   # already handled -> no duplicate call
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(calls[0][4])
+        self.assertTrue(calls[1][4])
+
+    def test_port_status_down_triggers_instant_link_down(self):
+        import json
+        from ryu.ofproto import ofproto_v1_3
+        from sdn_controller import SDNController
+
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, 'config', 'topology.json')) as f:
+            config = json.load(f)
+        metrics = Metrics()
+        topo = TopologyManager(config, metrics)
+        topo.link_add(2, 2, 4, 3)
+        topo.link_add(4, 3, 2, 2)
+        downs = []
+        dummy = SimpleNamespace(
+            topo=topo,
+            metrics=metrics,
+            event_manager=SimpleNamespace(on_link_down=lambda a, b: downs.append((a, b))),
+        )
+        msg = SimpleNamespace(
+            datapath=SimpleNamespace(id=2, ofproto=ofproto_v1_3),
+            reason=ofproto_v1_3.OFPPR_MODIFY,
+            desc=SimpleNamespace(port_no=2, state=ofproto_v1_3.OFPPS_LINK_DOWN),
+        )
+        SDNController._port_status(dummy, SimpleNamespace(msg=msg))
+        self.assertEqual(downs, [(2, 4)])
+        self.assertNotIn(4, topo.neighbors(2))
+
 
 if __name__ == '__main__':
     unittest.main()

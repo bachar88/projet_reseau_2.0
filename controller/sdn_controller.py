@@ -15,6 +15,9 @@ SDN_RESULTS (dossier de sortie, defaut results/).
 """
 import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ryu.base import app_manager
 from ryu.controller import ofp_event
@@ -110,10 +113,18 @@ class SDNController(app_manager.RyuApp):
     @set_ev_cls(ofp_event.EventOFPPortStatus, MAIN_DISPATCHER)
     def _port_status(self, ev):
         m = ev.msg
+        dpid = m.datapath.id
+        port = m.desc.port_no
         ofp = m.datapath.ofproto
-        down = bool(m.desc.state & ofp.OFPPS_LINK_DOWN)
-        self.metrics.log('port_status', dpid=m.datapath.id, port=m.desc.port_no,
+        down = bool(m.desc.state & ofp.OFPPS_LINK_DOWN) or m.reason == ofp.OFPPR_DELETE
+        self.metrics.log('port_status', dpid=dpid, port=port,
                          detail=f'reason={m.reason} state={"DOWN" if down else "UP"}')
+        if down:
+            exp = self.topo.expected.get((dpid, port))
+            if exp is not None:
+                dst_dpid, dst_port = exp[0], exp[1]
+                if self.topo.link_delete(dpid, port, dst_dpid, dst_port):
+                    self.event_manager.on_link_down(dpid, dst_dpid)
 
     # ================================================================ topologie
     @set_ev_cls(topo_event.EventSwitchEnter)
