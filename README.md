@@ -93,21 +93,3 @@ sudo tcpdump -i lo -U -w observation/captures/demo.pcap port 6653
 ```
 
 Puis exécuter une panne ou la démo. Arrêter tcpdump avec Ctrl+C. Ajouter les captures Wireshark pertinentes et les traductions d’état `ovs-ofctl dump-flows` au rapport.
-
-## 8. Démo live obligatoire
-
-Durée recommandée : 15 minutes.
-
-1. Lancer `sudo ./run.sh sdn`.
-2. Montrer `pingAll`, les 5 liens et les règles initiales.
-3. Lancer `sudo ./run.sh demo` pour SC0, puis SC1 avec deux flux.
-4. Garder la démo sur SC2 : couper s2–s4, attendre le reroutage, montrer `events.csv`, restaurer le lien.
-5. Conclure avec `ENF1-ENF9.md` et les graphiques réels.
-
-## 9. Règles de cohérence
-
-- Toute modification de topologie passe par `config/topology.json`.
-- STP utilise les priorités fixes du rapport et 45 s de convergence.
-- SDN utilise OpenFlow 1.3, `failMode=secure` et le contrôleur externe sur 6653.
-- Ne pas remplacer une mesure non exécutée par une valeur simulée.
-- Tous les résultats doivent être associés à l’environnement et aux versions enregistrées.
